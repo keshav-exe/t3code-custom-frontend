@@ -1,5 +1,18 @@
+diff --git a/apps/web/src/components/BranchToolbarBranchSelector.tsx b/apps/web/src/components/BranchToolbarBranchSelector.tsx
+index f284a0df..ffe25dc6 100644
+--- a/apps/web/src/components/BranchToolbarBranchSelector.tsx
++++ b/apps/web/src/components/BranchToolbarBranchSelector.tsx
+@@ -969,7 +969,7 @@ export function BranchToolbarBranchSelector({
+           : undefined
+       }
+       popupProps={{
+-        align: displayMode === "panel" ? "start" : "end",
++        align: "start",
+         side: displayMode === "panel" ? "bottom" : "top",
+         className: cn("flex flex-col", displayMode === "panel" ? "w-(--anchor-width)" : "w-80"),
+         ...(displayMode === "toolbar" ? composerFloatingLayerProps : {}),
 diff --git a/apps/web/src/components/ChatView.tsx b/apps/web/src/components/ChatView.tsx
-index d49656e9..38f071a2 100644
+index d49656e9..90ef11dc 100644
 --- a/apps/web/src/components/ChatView.tsx
 +++ b/apps/web/src/components/ChatView.tsx
 @@ -409,7 +409,6 @@ import {
@@ -10,7 +23,25 @@ index d49656e9..38f071a2 100644
    WorkspaceTitlebarControls,
  } from "./chat/PanelLayoutControls";
  import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
-@@ -2916,6 +2915,7 @@ export default function ChatView(props: ChatViewProps) {
+@@ -479,6 +478,7 @@ import { observeResize } from "~/lib/observeResize";
+ import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
+ import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
+ import { RightPanelTerminalReconciler } from "./PersistentThreadTerminals";
++import { StartPanel } from "../custom/StartPanel";
+ import { ChatRightPanel } from "./chat/ChatRightPanel";
+ import type { RightPanelTabsHandle } from "./RightPanelTabs";
+ import { pastedSecretReferenceFiles } from "@t3tools/client-runtime/secret-request";
+@@ -2286,6 +2286,9 @@ export default function ChatView(props: ChatViewProps) {
+     scheduleComposerFocusStable();
+   };
+   const insertArtifactTemplateStable = useStableCallback(insertArtifactTemplate);
++  const insertStarterStable = useStableCallback((text: string) => {
++    composerRef.current?.insertTextAtEnd(text);
++  });
+   const sendAppMessage = async (text: string) => {
+     if (!isServerThread || activeThreadId === null) {
+       throw new Error(gt`Messages from apps need a started thread.`);
+@@ -2916,6 +2919,7 @@ export default function ChatView(props: ChatViewProps) {
      keepFileSurfaceStable,
      moveRightPanelSurfacesStable,
      onOpenToolDiffStable,
@@ -18,7 +49,20 @@ index d49656e9..38f071a2 100644
      openChangesFromThreadPanelStable,
      openFileSurfaceStable,
      toggleRightPanelMaximizedStable,
-@@ -4154,6 +4154,8 @@ export default function ChatView(props: ChatViewProps) {
+@@ -4145,6 +4149,12 @@ export default function ChatView(props: ChatViewProps) {
+       }}
+     />
+   ) : null;
++  const showStartPanel =
++    isDraftHeroState &&
++    !embedded &&
++    activeProject !== null &&
++    composerBannerItems.length === 0 &&
++    !terminalUiState.terminalOpen;
+   const panelToggleControlProps = {
+     terminalAvailable: activeProject !== null,
+     terminalOpen: terminalUiState.terminalOpen,
+@@ -4154,23 +4164,26 @@ export default function ChatView(props: ChatViewProps) {
      threadPanelPopoverHandle,
      threadPanelShortcutLabel: shortcutLabelForCommand(keybindings, "threadPanel.toggle"),
      rightPanelAvailable: activeProject !== null,
@@ -27,21 +71,32 @@ index d49656e9..38f071a2 100644
      rightPanelOpen,
      rightPanelShortcutLabel: shortcutLabelForCommand(keybindings, "rightPanel.toggle"),
      onToggleTerminal: toggleTerminalVisibilityStable,
-@@ -4165,12 +4167,8 @@ export default function ChatView(props: ChatViewProps) {
+     onToggleThreadPanel: toggleThreadPanelStable,
+     onToggleRightPanel: toggleRightPanelStable,
++    openIn: {
++      environmentId: openInEnvironmentId,
++      cwd: showOpenInPicker ? gitCwd : null,
++      availableEditors,
++    },
++    scripts: activeProject ? activeProjectScripts : undefined,
++    onRunScript: runProjectScriptStable,
+   } satisfies PanelLayoutControlsProps;
+   const rightPanelMaximizeShortcutLabel = shortcutLabelForCommand(
+     keybindings,
      "rightPanel.toggleMaximized",
    );
-   const panelToggleControls = (
+-  const panelToggleControls = (
 -    <PanelLayoutControls
 -      {...panelToggleControlProps}
 -      showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
 -    />
-+    <PanelLayoutControls {...panelToggleControlProps} />
-   );
+-  );
 -  const threadPanelHeaderControl = <ThreadPanelHeaderControl {...panelToggleControlProps} />;
++  const panelToggleControls = <PanelLayoutControls {...panelToggleControlProps} />;
    const panelLayoutControls = (
      <WorkspaceTitlebarControls
        showMaximizeControl={!shouldUsePlanSidebarSheet}
-@@ -4220,7 +4218,6 @@ export default function ChatView(props: ChatViewProps) {
+@@ -4220,7 +4233,6 @@ export default function ChatView(props: ChatViewProps) {
              "--chat-header-height": embedded ? "0px" : "var(--workspace-topbar-height)",
            } as CSSProperties
          }
@@ -49,7 +104,7 @@ index d49656e9..38f071a2 100644
          onMouseUp={preventMiddleClickPasteOutsideEditable}
        >
          {embedded ? null : (
-@@ -4243,11 +4240,10 @@ export default function ChatView(props: ChatViewProps) {
+@@ -4243,11 +4255,10 @@ export default function ChatView(props: ChatViewProps) {
              {isElectron && rightPanelControlsAtRoot ? (
                <span
                  aria-hidden
@@ -62,6 +117,36 @@ index d49656e9..38f071a2 100644
              <ChatHeader
                activeThreadEnvironmentId={activeThread.environmentId}
                activeThreadId={activeThread.id}
+@@ -4472,6 +4483,9 @@ export default function ChatView(props: ChatViewProps) {
+                 isDraftHeroState
+                   ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
+                   : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2",
++                // The start panel hangs below the composer, so the pair is centred, not the composer.
++                showStartPanel &&
++                  "[@media(min-height:44rem)]:sm:before:basis-[max(8rem,calc(50%-11rem))]",
+               )}
+             >
+               <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">
+@@ -4799,6 +4813,19 @@ export default function ChatView(props: ChatViewProps) {
+                           </div>
+                         </div>
+                       </ComposerSurface.Shell>
++                      {showStartPanel && draftId ? (
++                        <StartPanel
++                          draftId={draftId}
++                          environmentId={environmentId}
++                          cwd={gitCwd}
++                          isScratch={activeProjectIsScratch}
++                          isGitRepo={isGitRepo}
++                          startsNewWorktree={
++                            sendEnvMode === "worktree" && activeWorktreePath === null
++                          }
++                          onInsert={insertStarterStable}
++                        />
++                      ) : null}
+                       {isDraftHeroState && composerBannerItems.length > 0 ? (
+                         // Out of flow, like the headline, so a notice never moves the centered composer.
+                         // Short windows keep the notice in flow so it can use the space above.
 diff --git a/apps/web/src/components/CommandPalette.tsx b/apps/web/src/components/CommandPalette.tsx
 index 695ca368..475f2bb4 100644
 --- a/apps/web/src/components/CommandPalette.tsx
@@ -99,6 +184,19 @@ index 695ca368..475f2bb4 100644
    if (environments.some((environment) => environment.serverConfig !== null)) {
      actionItems.push({
        kind: "action",
+diff --git a/apps/web/src/components/ComposerContextPermissions.tsx b/apps/web/src/components/ComposerContextPermissions.tsx
+index eb22c7f9..d4341f02 100644
+--- a/apps/web/src/components/ComposerContextPermissions.tsx
++++ b/apps/web/src/components/ComposerContextPermissions.tsx
+@@ -82,7 +82,7 @@ export function ComposerContextPermissions(props: {
+         <Icon aria-hidden="true" className="size-3" />
+         <ComposerContextLabel>{label}</ComposerContextLabel>
+       </SharedTooltipTrigger>
+-      <MenuPopup side="top" align="end" {...composerMenuProps}>
++      <MenuPopup side="top" align="start" {...composerMenuProps}>
+         <RuntimeModeLimitsTargetContext value={limitsFor}>
+           <ComposerPermissionsSection
+             runtimeMode={mode}
 diff --git a/apps/web/src/components/Sidebar.browser.test.tsx b/apps/web/src/components/Sidebar.browser.test.tsx
 index 32047c88..f851b4cc 100644
 --- a/apps/web/src/components/Sidebar.browser.test.tsx
@@ -1756,7 +1854,7 @@ index 60b3ed0c..a7c17d7e 100644
 +  );
 +}
 diff --git a/apps/web/src/components/chat/ComposerControlsBar.tsx b/apps/web/src/components/chat/ComposerControlsBar.tsx
-index 4eb5246d..12ec8d47 100644
+index 4eb5246d..ba80a695 100644
 --- a/apps/web/src/components/chat/ComposerControlsBar.tsx
 +++ b/apps/web/src/components/chat/ComposerControlsBar.tsx
 @@ -1,3 +1,4 @@
@@ -1769,7 +1867,7 @@ index 4eb5246d..12ec8d47 100644
        isComposerOwned
        // The trigger grows away from this edge when its model or effort label changes.
 -      popupAlign={composerControlsCollapsed ? "start" : "end"}
-+      popupAlign="start"
++      popupAlign="end"
        disabled={providerCatalogPending || isSendBusy}
        multipleModelsEnabled={multipleModelsEnabled}
        multipleModelSelections={multipleModelSelections}
@@ -1781,6 +1879,24 @@ index 4eb5246d..12ec8d47 100644
            traits={traitsInput}
            runtimeMode={compatibleRuntimeMode}
            runtimeModeOptions={compatibleRuntimeModeOptions}
+@@ -265,8 +267,6 @@ export function ComposerControlsBar(props: {
+     </ComposerControl>
+   ) : (
+     <>
+-      {composerModelPicker}
+-
+       <>
+         {restingBlockDefs.map((def, index) => {
+           const hidden = index >= restingBlockDefs.length - restingHiddenBlockCount;
+@@ -310,6 +310,8 @@ export function ComposerControlsBar(props: {
+           />
+         </div>
+       </>
++      {/* Last, so it sits closest to Send. */}
++      {composerModelPicker}
+     </>
+   );
+ }
 diff --git a/apps/web/src/components/chat/ComposerModelEffort.tsx b/apps/web/src/components/chat/ComposerModelEffort.tsx
 index b6e0bb6a..c5f5ac15 100644
 --- a/apps/web/src/components/chat/ComposerModelEffort.tsx
@@ -1894,6 +2010,29 @@ index 59efaba6..e8ac9858 100644
      </div>,
    );
  });
+diff --git a/apps/web/src/components/chat/DraftHeroHeadline.tsx b/apps/web/src/components/chat/DraftHeroHeadline.tsx
+index 2d8e2d64..d06b35ac 100644
+--- a/apps/web/src/components/chat/DraftHeroHeadline.tsx
++++ b/apps/web/src/components/chat/DraftHeroHeadline.tsx
+@@ -9,7 +9,7 @@ import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
+ import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
+ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+ import { T, useGT, Var } from "gt-react";
+-import { FolderPlusIcon, ListTreeIcon } from "lucide-react";
++import { ChevronDownIcon, FolderPlusIcon, ListTreeIcon } from "lucide-react";
+ import { useAtomValue } from "@effect/atom-react";
+ import { useRef, useState } from "react";
+ 
+@@ -433,6 +433,9 @@ function DraftHeroProjectPicker({
+           }
+         >
+           <DraftProjectName value={triggerLabel} singleLine />
++          {isScratchDraft ? (
++            <ChevronDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
++          ) : null}
+         </TooltipTrigger>
+         {resolvedProjectTitle && !isScratchDraft ? (
+           <TooltipPopup side="top" dir={textDirection(resolvedProjectTitle)}>
 diff --git a/apps/web/src/components/chat/MessagesTimeline.browser.test.tsx b/apps/web/src/components/chat/MessagesTimeline.browser.test.tsx
 index c46b08a2..7fd86614 100644
 --- a/apps/web/src/components/chat/MessagesTimeline.browser.test.tsx
@@ -2322,10 +2461,10 @@ index c37fce63..6735f7bb 100644
              </>
            ) : null}
 diff --git a/apps/web/src/components/chat/PanelLayoutControls.tsx b/apps/web/src/components/chat/PanelLayoutControls.tsx
-index 75c51d6a..c98493cd 100644
+index 75c51d6a..a7db2f46 100644
 --- a/apps/web/src/components/chat/PanelLayoutControls.tsx
 +++ b/apps/web/src/components/chat/PanelLayoutControls.tsx
-@@ -1,13 +1,14 @@
+@@ -1,13 +1,16 @@
  import {
 -  PanelBottomIcon,
 +  SquareTerminalIcon,
@@ -2335,14 +2474,17 @@ index 75c51d6a..c98493cd 100644
    Maximize2Icon,
    Minimize2Icon,
  } from "lucide-react";
- import { useGT } from "gt-react";
+-import { useGT } from "gt-react";
++import { T, useGT } from "gt-react";
  import { memo, type ReactNode, useLayoutEffect, useRef } from "react";
  
-+import { ThreadToolbar } from "~/custom/ThreadToolbar";
++import type { ProjectScript } from "@t3tools/contracts/project";
++
++import { type OpenInTarget, ThreadToolbar } from "~/custom/ThreadToolbar";
  import { cn } from "~/lib/utils";
  import { useOwnerWindow } from "~/lib/ownerWindow";
  import { requestWorkspaceContentFocus } from "~/lib/workspaceFocus";
-@@ -34,6 +35,8 @@ export interface PanelLayoutControlsProps {
+@@ -34,12 +37,17 @@ export interface PanelLayoutControlsProps {
    threadPanelPopoverHandle?: ReturnType<typeof PopoverCreateHandle>;
    threadPanelShortcutLabel: string | null;
    rightPanelAvailable: boolean;
@@ -2351,7 +2493,16 @@ index 75c51d6a..c98493cd 100644
    rightPanelOpen: boolean;
    rightPanelShortcutLabel: string | null;
    rightPanelUnavailableLabel?: string;
-@@ -54,6 +57,8 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
+   onToggleTerminal: () => void;
+   onToggleThreadPanel: () => void;
+   onToggleRightPanel: () => void;
++  openIn?: OpenInTarget;
++  scripts?: ReadonlyArray<ProjectScript> | undefined;
++  onRunScript?: (script: ProjectScript) => void;
+ }
+ 
+ export const PanelLayoutControls = memo(function PanelLayoutControls({
+@@ -54,16 +62,45 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
    threadPanelPopoverHandle,
    threadPanelShortcutLabel,
    rightPanelAvailable,
@@ -2360,7 +2511,13 @@ index 75c51d6a..c98493cd 100644
    rightPanelOpen,
    rightPanelShortcutLabel,
    rightPanelUnavailableLabel,
-@@ -64,6 +69,27 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
+   onToggleTerminal,
+   onToggleThreadPanel,
+   onToggleRightPanel,
++  openIn,
++  scripts,
++  onRunScript,
+ }: PanelLayoutControlsProps) {
    const gt = useGT();
    const ownerDocument = useOwnerWindow().document;
    const closeFromPanelByPointer = useRef(false);
@@ -2382,23 +2539,28 @@ index 75c51d6a..c98493cd 100644
 +          onToggle: onToggleThreadPanel,
 +        }}
 +        panel={{ shortcut: rightPanelShortcutLabel, onToggle: onToggleRightPanel }}
++        openIn={openIn}
++        scripts={scripts}
++        onRunScript={onRunScript}
 +      />
 +    );
 +  }
    const threadPanelToggle = (
      <Toggle
        className="relative shrink-0 [-webkit-app-region:no-drag]"
-@@ -73,7 +99,8 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
+@@ -73,7 +110,10 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
        variant="ghost"
        size="sm"
      >
 -      <SquareMenuIcon className="size-4" />
 +      <InfoIcon className="size-4" />
-+      <span className="text-xs">Details</span>
++      <span className="text-xs">
++        <T>Details</T>
++      </span>
      </Toggle>
    );
    const threadPanelControl = (
-@@ -123,7 +150,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
+@@ -123,7 +163,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
              size="sm"
              disabled={!terminalAvailable}
            >
@@ -2430,6 +2592,32 @@ index 9494283a..21194a00 100644
      // An older server drops the field and probes every provider.
      const config = registry.get(serverEnvironment.configValueAtom(environmentId));
      if (config?.environment.capabilities.modelCatalogRefresh !== true) return;
+diff --git a/apps/web/src/components/chat/ThreadDetailsCard.browser.test.tsx b/apps/web/src/components/chat/ThreadDetailsCard.browser.test.tsx
+index 850229c3..8384dec2 100644
+--- a/apps/web/src/components/chat/ThreadDetailsCard.browser.test.tsx
++++ b/apps/web/src/components/chat/ThreadDetailsCard.browser.test.tsx
+@@ -23,6 +23,8 @@ const placement = { x: 908, y: 0, right: 12, width: 280, height: 400 } as const;
+ 
+ function setup() {
+   useRightPanelStore.setState({ threadPanelVisibilityByThreadKey: {} });
++  // The card starts closed in this build; these tests cover the open one.
++  useRightPanelStore.getState().setThreadPanelOpen(threadB, "inline", true);
+   const anchor = document.createElement("div");
+   document.body.append(anchor);
+   return {
+diff --git a/apps/web/src/components/chat/ThreadDetailsPanel.browser.test.tsx b/apps/web/src/components/chat/ThreadDetailsPanel.browser.test.tsx
+index c390f00c..e3cba473 100644
+--- a/apps/web/src/components/chat/ThreadDetailsPanel.browser.test.tsx
++++ b/apps/web/src/components/chat/ThreadDetailsPanel.browser.test.tsx
+@@ -303,6 +303,8 @@ function setup(input: {
+     : null;
+   state.commitHook = Promise.withResolvers();
+   useRightPanelStore.setState({ threadPanelVisibilityByThreadKey: {} });
++  // The card starts closed in this build; these tests cover the open one.
++  useRightPanelStore.getState().setThreadPanelOpen(threadRef, "inline", true);
+   const anchor = document.createElement("div");
+   document.body.append(anchor);
+   return {
 diff --git a/apps/web/src/components/files/FileExplorerPane.tsx b/apps/web/src/components/files/FileExplorerPane.tsx
 index 813cd375..b3df1ad8 100644
 --- a/apps/web/src/components/files/FileExplorerPane.tsx
@@ -5848,6 +6036,232 @@ index 00000000..401ad993
 +    </div>
 +  );
 +}
+diff --git a/apps/web/src/custom/StartPanel.tsx b/apps/web/src/custom/StartPanel.tsx
+new file mode 100644
+index 00000000..3e91b539
+--- /dev/null
++++ b/apps/web/src/custom/StartPanel.tsx
+@@ -0,0 +1,220 @@
++import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
++import { scopeProjectRef } from "@t3tools/client-runtime/environment";
++import { isScratchProject } from "@t3tools/client-runtime/state/projects";
++import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
++import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
++import { useGT, useMessages } from "gt-react";
++import {
++  AtSignIcon,
++  BrainIcon,
++  FolderPlusIcon,
++  GitCompareIcon,
++  HistoryIcon,
++  ListChecksIcon,
++  ZapIcon,
++  SquareTerminalIcon,
++} from "lucide-react";
++import type { ReactNode } from "react";
++
++import { openCommandPalette } from "../commandPaletteBus";
++import { useSortedProjectGroups } from "../components/CommandPaletteLookups";
++import { ProjectFavicon } from "../components/ProjectFavicon";
++import { PullRequestGlyph } from "../components/pullRequest/pullRequestIcons";
++import {
++  composerDraftHasUserContent,
++  type DraftId,
++  useComposerDraftStore,
++} from "../composerDraftStore";
++import { useNewThreadHandler } from "../hooks/useHandleNewThread";
++import { useScratchProject } from "../hooks/useScratchProject";
++import { readNewThreadProject } from "../lib/newThreadProject";
++import { buildSidebarProjectPickerEntries } from "../sidebarProjectGrouping";
++import { useEnvironments } from "../state/environments";
++import { useEnvironmentQuery } from "../state/query";
++import { vcsEnvironment } from "../state/vcs";
++import { starterPrompts, type StarterKind } from "./starters";
++import { useMemoryDialog } from "./store";
++
++const MAX_REPOS = 5;
++
++const STARTER_ICONS: Record<StarterKind, ReactNode> = {
++  review: <GitCompareIcon />,
++  publish: <PullRequestGlyph.pullRequest />,
++  finish: <PullRequestGlyph.pullRequest />,
++  checks: <ListChecksIcon />,
++  recap: <HistoryIcon />,
++};
++
++/** Under an empty new thread: what this checkout suggests doing next, and what you can hand the agent. */
++export function StartPanel(props: {
++  draftId: DraftId;
++  environmentId: EnvironmentId;
++  /** The checkout the thread will work in. */
++  cwd: string | null;
++  isScratch: boolean;
++  isGitRepo: boolean;
++  startsNewWorktree: boolean;
++  onInsert: (text: string) => void;
++}) {
++  const gt = useGT();
++  const hasContent = useComposerDraftStore((store) =>
++    composerDraftHasUserContent(store.getComposerDraft(props.draftId) ?? undefined),
++  );
++  const openMemory = useMemoryDialog((state) => state.setOpen);
++  if (hasContent) return null;
++  return (
++    <div
++      className="@container absolute inset-x-0 top-full hidden transition-opacity duration-150 sm:block starting:opacity-0 [@media(max-height:44rem)]:hidden"
++      data-start-panel
++    >
++      <div className="grid gap-x-8 gap-y-3 pt-6 @lg:grid-cols-[3fr_2fr]">
++        {props.isScratch ? (
++          <Repos draftId={props.draftId} />
++        ) : (
++          <Starters
++            environmentId={props.environmentId}
++            cwd={props.isGitRepo ? props.cwd : null}
++            startsNewWorktree={props.startsNewWorktree}
++            onInsert={props.onInsert}
++          />
++        )}
++        <Section title={gt`Add context`}>
++          {props.isScratch ? null : (
++            <Row
++              icon={<AtSignIcon />}
++              label={gt`Files`}
++              hint="@"
++              onClick={() => props.onInsert("@")}
++            />
++          )}
++          <Row icon={<ZapIcon />} label={gt`Skills`} hint="$" onClick={() => props.onInsert("$")} />
++          <Row
++            icon={<SquareTerminalIcon />}
++            label={gt`Commands`}
++            hint="/"
++            onClick={() => props.onInsert("/")}
++          />
++          {props.isScratch || !props.isGitRepo ? null : (
++            <Row
++              icon={<PullRequestGlyph.pullRequest />}
++              label={gt`Pull requests`}
++              hint="#"
++              onClick={() => props.onInsert("#")}
++            />
++          )}
++          <Row icon={<BrainIcon />} label={gt`Memory`} hint="⌥M" onClick={() => openMemory(true)} />
++        </Section>
++      </div>
++    </div>
++  );
++}
++
++function Starters(props: {
++  environmentId: EnvironmentId;
++  cwd: string | null;
++  startsNewWorktree: boolean;
++  onInsert: (text: string) => void;
++}) {
++  const gt = useGT();
++  const messages = useMessages();
++  const status = useEnvironmentQuery(
++    props.cwd === null
++      ? null
++      : vcsEnvironment.status({
++          environmentId: props.environmentId,
++          input: { cwd: props.cwd },
++        }),
++  ).data;
++  return (
++    <Section title={gt`Start with`}>
++      {starterPrompts(status, props.startsNewWorktree, messages).map((starter) => (
++        <Row
++          key={starter.kind}
++          icon={STARTER_ICONS[starter.kind]}
++          label={starter.label}
++          hint={starter.detail}
++          onClick={() => props.onInsert(starter.prompt)}
++        />
++      ))}
++    </Section>
++  );
++}
++
++/** In your sidebar's repo order. Picking one keeps the thread group the draft was started in. */
++function Repos({ draftId }: { draftId: DraftId }) {
++  const gt = useGT();
++  const { environments } = useEnvironments();
++  const { scratchWorkspaceRootFor } = useScratchProject();
++  const openDraft = useNewThreadHandler();
++  const groups = useSortedProjectGroups(
++    new Map(environments.map(({ environmentId, label }) => [environmentId, label] as const)),
++  );
++  const repos = buildSidebarProjectPickerEntries({
++    groups: pickableProjectGroups(groups),
++    preferredProjectRef: null,
++  })
++    .filter(
++      ({ targetProject }) =>
++        !isScratchProject(targetProject, scratchWorkspaceRootFor(targetProject.environmentId)),
++    )
++    .slice(0, MAX_REPOS);
++  const pick = (target: EnvironmentProject) => {
++    const project = readNewThreadProject(target);
++    const group = useComposerDraftStore.getState().getDraftSession(draftId)?.group;
++    void openDraft(
++      scopeProjectRef(project.environmentId, project.id),
++      group ? { group } : undefined,
++    );
++  };
++  return (
++    <Section title={gt`Work in a repo`}>
++      {repos.map(({ group, targetProject }) => (
++        <Row
++          key={group.projectKey}
++          icon={<ProjectFavicon project={group} className="size-4 shrink-0" />}
++          label={group.displayName}
++          onClick={() => pick(targetProject)}
++        />
++      ))}
++      {repos.length === 0 ? (
++        <Row
++          icon={<FolderPlusIcon />}
++          label={gt`Add a repo`}
++          onClick={() => openCommandPalette({ open: "add-project", draftId })}
++        />
++      ) : null}
++    </Section>
++  );
++}
++
++function Section({ title, children }: { title: string; children: ReactNode }) {
++  return (
++    <section className="min-w-0">
++      <h2 className="px-2 pb-1 text-xs text-muted-foreground">{title}</h2>
++      {children}
++    </section>
++  );
++}
++
++function Row(props: {
++  icon: ReactNode;
++  label: string;
++  hint?: string | undefined;
++  onClick: () => void;
++}) {
++  return (
++    <button
++      type="button"
++      onClick={props.onClick}
++      className="flex h-8 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-sm text-foreground/85 outline-none hover:bg-(--raised-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
++    >
++      {props.icon}
++      <span className="min-w-0 flex-1 truncate">{props.label}</span>
++      {props.hint ? (
++        <span className="max-w-[45%] shrink-0 truncate text-xs text-muted-foreground tabular-nums">
++          {props.hint}
++        </span>
++      ) : null}
++    </button>
++  );
++}
 diff --git a/apps/web/src/custom/TerminalBar.browser.test.tsx b/apps/web/src/custom/TerminalBar.browser.test.tsx
 new file mode 100644
 index 00000000..764fd3fd
@@ -6439,10 +6853,10 @@ index 00000000..9c1fb902
 +}
 diff --git a/apps/web/src/custom/ThreadToolbar.tsx b/apps/web/src/custom/ThreadToolbar.tsx
 new file mode 100644
-index 00000000..1c205125
+index 00000000..4d201450
 --- /dev/null
 +++ b/apps/web/src/custom/ThreadToolbar.tsx
-@@ -0,0 +1,192 @@
+@@ -0,0 +1,251 @@
 +import {
 +  EllipsisIcon,
 +  FolderTreeIcon,
@@ -6451,23 +6865,42 @@ index 00000000..1c205125
 +  InfoIcon,
 +  PanelRightIcon,
 +  SearchIcon,
++  SquareArrowOutUpRightIcon,
 +  SquareTerminalIcon,
 +} from "lucide-react";
-+import { T, useGT } from "gt-react";
++import { T, useGT, useMessages } from "gt-react";
 +import type { ComponentProps, ReactNode } from "react";
 +import { useAtomValue } from "@effect/atom-react";
++import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
++import type { EditorId } from "@t3tools/contracts/editor";
 +import type { KeybindingCommand } from "@t3tools/contracts/keybindings";
++import type { ProjectScript } from "@t3tools/contracts/project";
 +
 +import { openCommandPalette } from "../commandPaletteBus";
++import { editorIconOptions } from "../components/editorIcons";
++import { ScriptIcon } from "../components/projectScriptEditor";
 +import { preloadThreadTerminalDrawer } from "../components/PersistentThreadTerminals";
 +import { Button } from "../components/ui/button";
 +import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../components/ui/menu";
 +import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
++import { openInEditorMenuLabel } from "../editorLabels";
++import { usePreferredEditor } from "../editorPreferences";
 +import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 +import { shortcutLabelForCommand } from "../keybindings";
++import { commandForProjectScript } from "../projectScripts";
++import { useRemoteOpenState } from "../remoteOpen";
 +import { runMainWindowCommand } from "../shortcuts/dispatcher";
 +import { primaryServerKeybindingsAtom } from "../state/server";
++import { shellEnvironment } from "../state/shell";
++import { useAtomCommand } from "../state/use-atom-command";
 +import { toggleCode } from "./codeMode";
++
++export interface OpenInTarget {
++  environmentId: EnvironmentId;
++  /** Null when no editor can open this thread's folder. */
++  cwd: string | null;
++  availableEditors: ReadonlyArray<EditorId>;
++}
 +
 +type Toggleable = { shortcut: string | null; onToggle: () => void };
 +
@@ -6478,6 +6911,9 @@ index 00000000..1c205125
 +  terminal,
 +  details,
 +  panel,
++  openIn,
++  scripts = [],
++  onRunScript,
 +}: {
 +  available: boolean;
 +  /** Opens the diff; missing when the folder has none to show. */
@@ -6485,6 +6921,9 @@ index 00000000..1c205125
 +  terminal: Toggleable & { available: boolean; open: boolean };
 +  details: Toggleable & { open: boolean };
 +  panel: Toggleable;
++  openIn: OpenInTarget | undefined;
++  scripts: ReadonlyArray<ProjectScript> | undefined;
++  onRunScript: ((script: ProjectScript) => void) | undefined;
 +}) {
 +  const gt = useGT();
 +  const target = useThreadRouteTarget();
@@ -6561,6 +7000,21 @@ index 00000000..1c205125
 +            onClick={panel.onToggle}
 +          />
 +          <MenuSeparator />
++          {openIn?.cwd ? <OpenInItem {...openIn} cwd={openIn.cwd} /> : null}
++          {onRunScript
++            ? scripts.map((script) => {
++                const command = commandForProjectScript(script.id);
++                return (
++                  <PanelItem
++                    key={script.id}
++                    icon={<ScriptIcon icon={script.icon} />}
++                    label={gt`Run ${{ name: script.name }}`}
++                    shortcut={command ? (shortcut(command) ?? null) : null}
++                    onClick={() => onRunScript(script)}
++                  />
++                );
++              })
++            : null}
 +          <PanelItem
 +            icon={<SearchIcon />}
 +            label={gt`All commands`}
@@ -6570,6 +7024,25 @@ index 00000000..1c205125
 +        </MenuPopup>
 +      </Menu>
 +    </div>
++  );
++}
++
++/** Opens the thread's folder in the editor you last used; Details has the full list. */
++function OpenInItem({ environmentId, cwd, availableEditors }: OpenInTarget & { cwd: string }) {
++  const messages = useMessages();
++  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
++  const openInEditor = useAtomCommand(shellEnvironment.openInEditor, "open in editor");
++  const remote = useRemoteOpenState(environmentId);
++  const [editor] = usePreferredEditor(availableEditors);
++  const Icon = editorIconOptions(navigator.platform).find(({ value }) => value === editor)?.Icon;
++  if (editor === null || remote.mode !== "local-exec") return null;
++  return (
++    <PanelItem
++      icon={Icon ? <Icon /> : <SquareArrowOutUpRightIcon />}
++      label={openInEditorMenuLabel(editor, messages)}
++      shortcut={shortcutLabelForCommand(keybindings, "editor.openFavorite") ?? null}
++      onClick={() => void openInEditor({ environmentId, input: { cwd, editor, position: {} } })}
++    />
 +  );
 +}
 +
@@ -7035,10 +7508,10 @@ index 00000000..45551b5e
 +}
 diff --git a/apps/web/src/custom/polish.css b/apps/web/src/custom/polish.css
 new file mode 100644
-index 00000000..511e24f3
+index 00000000..aa0b3d17
 --- /dev/null
 +++ b/apps/web/src/custom/polish.css
-@@ -0,0 +1,1584 @@
+@@ -0,0 +1,1639 @@
 +/* Finish for the custom frontend. Neutral surfaces, subtle edges and one blue accent. */
 +:root {
 +  --custom-line: color-mix(in srgb, var(--foreground) 10%, transparent);
@@ -7950,8 +8423,8 @@ index 00000000..511e24f3
 +  border-radius: 0.625rem !important;
 +}
 +
-+/* Under the card: the model on the left, and where the work happens (checkout, branch, access) as one
-+   joined control on the right. */
++/* Under the card: where the work happens (checkout, branch, access) as one joined control on the
++   left, and the model on the right, a short move from Send. */
 +[data-slot="composer-context-strip"] {
 +  gap: 0;
 +  margin-top: 0.5rem;
@@ -7959,6 +8432,9 @@ index 00000000..511e24f3
 +  overflow: visible;
 +  background: transparent !important;
 +  backdrop-filter: none !important;
++}
++[data-slot="composer-context-strip"] > * {
++  margin-left: 0;
 +}
 +[data-slot="composer-context-strip"] > div {
 +  gap: 0;
@@ -8192,6 +8668,12 @@ index 00000000..511e24f3
 +  background: linear-gradient(to bottom, transparent, var(--background) 2.5rem);
 +}
 +
++/* Room to reread a long prompt before sending it. */
++.composer-tiptap {
++  max-height: min(24rem, 40dvh) !important;
++  scrollbar-width: thin;
++}
++
 +/* The card holds the prompt and its actions on one line, and the model joins the buttons below.
 +   Very narrow composers keep T3's stacked layout. */
 +@container composer-surface (min-width: 20rem) {
@@ -8232,22 +8714,25 @@ index 00000000..511e24f3
 +  [data-chat-composer-controls="footer"] {
 +    position: absolute;
 +    top: calc(100% + 0.5rem);
-+    left: 0;
++    right: 0;
 +    max-width: 40%;
 +    gap: 0.375rem;
-+    justify-content: flex-start;
++    justify-content: flex-end;
 +  }
 +  [data-chat-composer-footer],
 +  [data-chat-composer-actions="right"] {
 +    position: static;
 +  }
 +  [data-slot="composer-context-strip"] {
-+    justify-content: flex-end;
-+    padding-left: calc(40% + 0.375rem);
++    justify-content: flex-start;
++    padding-right: calc(40% + 0.375rem);
 +  }
 +  [data-slot="composer-context-strip"] > * {
-+    margin-left: 0;
 +    flex: 0 1 auto;
++  }
++  /* The branch gives way with the rest, or its name runs under the next segment. */
++  [data-slot="composer-context-strip"] > div :is(span, button):has([data-composer-label]) {
++    flex-shrink: 1;
 +  }
 +  /* T3 stops this one at half the row, which cuts it short beside free space. */
 +  [data-slot="composer-context-strip"] :is(button, [data-composer-context-control]) {
@@ -8563,29 +9048,50 @@ index 00000000..511e24f3
 +[data-slot="composer-context-strip"] > div,
 +[data-sidebar-dock],
 +[data-slot="sidebar-menu"]:has([data-sidebar-dock]) {
-+  column-gap: .25rem !important;
++  column-gap: 0.25rem !important;
 +}
-+[data-slot="composer-context-strip"] :is(button, a, [data-composer-context-control]:not([data-slot="separator"])),
++[data-slot="composer-context-strip"]
++  :is(button, a, [data-composer-context-control]:not([data-slot="separator"])),
 +[data-sidebar-dock] > button,
-+li:has([data-sidebar-dock]) ~ li:is([data-sidebar-update], :has([data-host-pressure])):has(> button) {
++li:has([data-sidebar-dock])
++  ~ li:is([data-sidebar-update], :has([data-host-pressure])):has(> button) {
 +  margin-inline: 0 !important;
 +  border: 1px solid var(--bv-edge) !important;
-+  border-radius: .5625rem !important;
++  border-radius: 0.5625rem !important;
 +  background: var(--bv-fill) padding-box !important;
 +}
-+[data-slot="composer-context-strip"] [data-slot="separator"] { display: none; }
-+[data-sidebar-dock] > button { flex-shrink: 0; }
++[data-slot="composer-context-strip"] [data-slot="separator"] {
++  display: none;
++}
++[data-sidebar-dock] > button {
++  flex-shrink: 0;
++}
 +li:has([data-sidebar-dock]) ~ li:has(> button) button {
 +  border-radius: inherit !important;
 +  background: transparent !important;
 +}
-+[data-slot="composer-context-strip"] :is(button, a):is(:enabled, [href]):not([aria-disabled="true"]):is(:hover, [data-popup-open], [aria-expanded="true"]),
++[data-slot="composer-context-strip"]
++  :is(button, a):is(:enabled, [href]):not([aria-disabled="true"]):is(
++    :hover,
++    [data-popup-open],
++    [aria-expanded="true"]
++  ),
 +[data-sidebar-dock] > button:enabled:not([aria-disabled="true"]):is(:hover, [data-popup-open]),
-+li:has([data-sidebar-dock]) ~ li:has(> button):has(button:enabled:not([aria-disabled="true"]):is(:hover, [data-popup-open], [aria-expanded="true"])),
-+[data-chat-composer-controls="footer"] button:enabled:not([aria-disabled="true"]):is(:hover, [data-popup-open]) {
++li:has([data-sidebar-dock])
++  ~ li:has(> button):has(
++    button:enabled:not([aria-disabled="true"]):is(:hover, [data-popup-open], [aria-expanded="true"])
++  ),
++[data-chat-composer-controls="footer"]
++  button:enabled:not([aria-disabled="true"]):is(:hover, [data-popup-open]) {
 +  background: var(--bv-hover) padding-box !important;
 +}
-+:is([data-slot="composer-context-strip"], [data-slot="sidebar-footer"], [data-chat-header], [data-chat-composer-form]) :is(button, a):focus-visible {
++:is(
++    [data-slot="composer-context-strip"],
++    [data-slot="sidebar-footer"],
++    [data-chat-header],
++    [data-chat-composer-form]
++  )
++  :is(button, a):focus-visible {
 +  outline: 2px solid var(--bv-focus) !important;
 +  outline-offset: -2px !important;
 +}
@@ -8595,32 +9101,54 @@ index 00000000..511e24f3
 +[data-slot="composer-shell"]:has(.composer-tiptap:focus) {
 +  --chat-composer-outline: color-mix(in srgb, var(--bv-focus) 45%, var(--background)) !important;
 +}
-+[data-slot="composer-host"], [data-slot="composer-host"]::before,
-+[data-chat-composer-main-surface] { border-radius: 1rem !important; }
-+[data-user-message-bubble], .chat-markdown-codeblock { border-radius: .75rem; }
-+[data-slot="menu-popup"], [data-slot="popover-popup"] { border-radius: .875rem; }
-+[data-slot="menu-popup"] [role="menuitem"] { border-radius: .625rem; }
-+[data-slot="composer-context-strip"] :is(a,button) { align-items: center; }
++[data-slot="composer-host"],
++[data-slot="composer-host"]::before,
++[data-chat-composer-main-surface] {
++  border-radius: 1rem !important;
++}
++[data-user-message-bubble],
++.chat-markdown-codeblock {
++  border-radius: 0.75rem;
++}
++[data-slot="menu-popup"],
++[data-slot="popover-popup"] {
++  border-radius: 0.875rem;
++}
++[data-slot="menu-popup"] [role="menuitem"] {
++  border-radius: 0.625rem;
++}
++[data-slot="composer-context-strip"] :is(a, button) {
++  align-items: center;
++}
 +
 +:is([data-slot="menu-popup"], [data-slot="popover-popup"], [data-slot="dialog-popup"]) {
 +  border-color: var(--bv-edge) !important;
 +  box-shadow: var(--bv-shadow) !important;
 +}
 +[data-slot="tooltip-popup"] {
-+  border-radius: .5rem;
++  border-radius: 0.5rem;
 +  box-shadow: 0 2px 8px #0002;
 +}
-+.chat-markdown a[href]:hover { text-underline-offset: .18em; text-decoration: underline; }
++.chat-markdown a[href]:hover {
++  text-underline-offset: 0.18em;
++  text-decoration: underline;
++}
 +.chat-markdown :not(pre) > code:not([class*="language-"]) {
-+  border-radius: .3125rem;
++  border-radius: 0.3125rem;
 +  box-shadow: inset 0 0 0 1px var(--bv-edge);
 +}
-+[data-slot="scroll-area-thumb"]:hover { background-color: color-mix(in srgb, currentColor 32%, transparent); }
++[data-slot="scroll-area-thumb"]:hover {
++  background-color: color-mix(in srgb, currentColor 32%, transparent);
++}
 +@media (prefers-reduced-motion: no-preference) {
 +  [data-slot="composer-context-strip"] :is(button, a),
-+  [data-sidebar-dock] > button, [data-sidebar-search],
++  [data-sidebar-dock] > button,
++  [data-sidebar-search],
 +  li:has([data-sidebar-dock]) ~ li:has(> button) {
-+    transition: background-color 110ms ease-out, border-color 110ms ease-out, color 110ms ease-out;
++    transition:
++      background-color 110ms ease-out,
++      border-color 110ms ease-out,
++      color 110ms ease-out;
 +  }
 +}
 diff --git a/apps/web/src/custom/recentModels.test.ts b/apps/web/src/custom/recentModels.test.ts
@@ -8735,6 +9263,92 @@ index 00000000..e1472e0e
 +  const threads = useQuietThreadShells();
 +  const [recent] = useState(() => recentModels(threads, readPicks(), active));
 +  return recent;
++}
+diff --git a/apps/web/src/custom/starters.ts b/apps/web/src/custom/starters.ts
+new file mode 100644
+index 00000000..df5290ee
+--- /dev/null
++++ b/apps/web/src/custom/starters.ts
+@@ -0,0 +1,80 @@
++import type { VcsStatusResult } from "@t3tools/contracts/git";
++import { msg } from "gt-react";
++
++import type { MessageResolver } from "../i18n/messages";
++
++export type StarterKind = "review" | "publish" | "finish" | "checks" | "recap";
++
++export interface Starter {
++  readonly kind: StarterKind;
++  readonly label: string;
++  readonly detail?: string | undefined;
++  readonly prompt: string;
++}
++
++type Status = Pick<
++  VcsStatusResult,
++  | "isDefaultRef"
++  | "hasWorkingTreeChanges"
++  | "workingTree"
++  | "aheadCount"
++  | "aheadOfDefaultCount"
++  | "pr"
++>;
++
++/** Work this checkout is waiting on, then two that fit any repo. */
++export function starterPrompts(
++  status: Status | null,
++  startsNewWorktree: boolean,
++  m: MessageResolver,
++): Starter[] {
++  const starters: Starter[] = [];
++  // A new worktree starts from a clean base, so it can't see this checkout's edits or branch.
++  if (status && !startsNewWorktree) {
++    const { workingTree, pr } = status;
++    const files = workingTree.fileCount ?? workingTree.files.length;
++    const openPr = pr?.state === "open" ? pr : null;
++    if (status.hasWorkingTreeChanges) {
++      starters.push({
++        kind: "review",
++        label: m(msg("Review my uncommitted changes")),
++        detail: `${files} ${files === 1 ? "file" : "files"} +${workingTree.insertions} −${workingTree.deletions}`,
++        prompt:
++          "Review my uncommitted changes. List bugs, risky edits and anything left unfinished, most serious first. Don't change any files yet.",
++      });
++    }
++    if (openPr) {
++      starters.push({
++        kind: "finish",
++        label: m(msg`Get #${{ number: openPr.number }} ready to merge`),
++        detail: openPr.title,
++        prompt: `Get pull request #${openPr.number} ready to merge. Read its review comments and failing checks, fix what needs fixing, then tell me what's left.`,
++      });
++    } else if (
++      status.hasWorkingTreeChanges ||
++      (!status.isDefaultRef && (status.aheadOfDefaultCount ?? status.aheadCount) > 0)
++    ) {
++      starters.push({
++        kind: "publish",
++        label: m(msg("Commit and open a pull request")),
++        prompt:
++          "Commit the work on this checkout in sensible pieces, on a new branch if I'm on the default one, then push it and open a pull request that explains the change.",
++      });
++    }
++  }
++  starters.push(
++    {
++      kind: "checks",
++      label: m(msg("Run the checks and fix what fails")),
++      prompt:
++        "Run this repo's type check, lint and tests. Fix what fails at its cause, then run them again and tell me the result.",
++    },
++    {
++      kind: "recap",
++      label: m(msg("Catch me up on this repo")),
++      prompt:
++        "Catch me up on this repo: what changed recently, what looks unfinished, and what you'd do next. Don't change any files.",
++    },
++  );
++  return starters;
 +}
 diff --git a/apps/web/src/custom/store.ts b/apps/web/src/custom/store.ts
 new file mode 100644
@@ -9384,6 +9998,39 @@ index ad0060a8..4bd7df70 100644
  }
  
  export function deriveProjectIdentity(projectName: string): ProjectIdentity {
+diff --git a/apps/web/src/rightPanelStore.ts b/apps/web/src/rightPanelStore.ts
+index 3f112f52..685dd353 100644
+--- a/apps/web/src/rightPanelStore.ts
++++ b/apps/web/src/rightPanelStore.ts
+@@ -336,7 +336,7 @@ const EMPTY_THREAD_STATE: ThreadRightPanelState = {
+ };
+ 
+ const DEFAULT_THREAD_PANEL_VISIBILITY: ThreadPanelVisibility = {
+-  inlineOpen: true,
++  inlineOpen: false,
+   popoverOpen: false,
+ };
+ 
+@@ -558,7 +558,7 @@ const updateThreadPanelVisibilityMap = (
+ ): Record<string, ThreadPanelVisibility> => {
+   const current = byThreadKey[threadKey] ?? DEFAULT_THREAD_PANEL_VISIBILITY;
+   const next = updater(current);
+-  if (next.inlineOpen && !next.popoverOpen) {
++  if (!next.inlineOpen && !next.popoverOpen) {
+     if (!(threadKey in byThreadKey)) return byThreadKey;
+     const { [threadKey]: _removed, ...rest } = byThreadKey;
+     return rest;
+@@ -1042,8 +1042,8 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
+             persistedState.threadPanelVisibilityByThreadKey as Record<string, unknown>,
+           ).flatMap(([threadKey, value]) => {
+             if (!value || typeof value !== "object" || !("inlineOpen" in value)) return [];
+-            return value.inlineOpen === false
+-              ? [[threadKey, { inlineOpen: false, popoverOpen: false }]]
++            return value.inlineOpen === true
++              ? [[threadKey, { inlineOpen: true, popoverOpen: false }]]
+               : [];
+           }),
+         )
 diff --git a/apps/web/src/routes/__root.tsx b/apps/web/src/routes/__root.tsx
 index f2caa88f..99ddee01 100644
 --- a/apps/web/src/routes/__root.tsx
